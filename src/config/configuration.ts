@@ -1,5 +1,8 @@
 const PORT = parseInt(process.env.PORT || '3000', 10);
 
+const decodeKey = (key?: string) =>
+  key ? Buffer.from(key, 'base64').toString('utf-8') : undefined;
+
 export default () => ({
   // Application
   app: {
@@ -20,14 +23,34 @@ export default () => ({
     useUnifiedTopology: true,
   },
 
+  // ======================
   // JWT & Authentication
-  auth: {
-    jwtSecret: process.env.JWT_SECRET || 'your-secret-key-change-this',
-    jwtExpiresIn: process.env.JWT_EXPIRES_IN || '1d',
-    refreshTokenExpiresIn: process.env.REFRESH_TOKEN_EXPIRES_IN || '7d',
-    bcryptSaltRounds: parseInt(process.env.BCRYPT_SALT_ROUNDS || '10', 10),
+  // ======================
+  jwt: {
+    // const alg: 'RS256' | 'HS256' = 'RS256';
+    alg: 'RS256' as const,
+
+    issuer: process.env.JWT_ISSUER || 'pos-app',
+    audience: process.env.JWT_AUDIENCE || 'pos-app-users',
+
+    accessExp: process.env.JWT_ACCESS_EXPIRATION || '15m',
+    refreshExp: process.env.JWT_REFRESH_EXPIRATION || '30d',
+
+    privateKey: decodeKey(process.env.JWT_PRIVATE_KEY_BASE64),
+    publicKey: decodeKey(process.env.JWT_PUBLIC_KEY_BASE64),
+
+    refresh: {
+      rotate: process.env.REFRESH_TOKEN_ROTATE === 'true',
+      length: Number(process.env.REFRESH_TOKEN_LENGTH) || 64,
+    },
   },
 
+  // ======================
+  // Security
+  // ======================
+  security: {
+    saltRounds: Number(process.env.SALT_ROUNDS) || 3,
+  },
   // Email
   // email: {
   //   host: process.env.EMAIL_HOST || 'smtp.gmail.com',

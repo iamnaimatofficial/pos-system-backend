@@ -31,9 +31,7 @@ export class CreateCustomerDto {
   email?: string;
 
   @IsString()
-  @Matches(/^[\+]?[1-9][0-9]{7,14}$/, {
-    message: 'Phone number must be a valid international format',
-  })
+  @IsPhoneNumber()
   @Transform(({ value }) => value.trim())
   phone: string;
 
