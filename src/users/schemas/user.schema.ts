@@ -10,6 +10,8 @@ export type UserDocument = HydratedDocument<User>;
   toObject: { virtuals: true },
 })
 export class User {
+  _id?: Types.ObjectId;
+
   @Prop({
     required: true,
     unique: true,
@@ -88,14 +90,13 @@ export class User {
   @Prop()
   lastLoginAt?: Date;
 
-  @Prop({ default: 0 })
+  @Prop({ default: 0, select: false })
   failedLoginAttempts: number;
 
   // Optional: an array of session objects
   @Prop({ type: Array, default: [] })
   sessions: Array<{
     jti: string;
-    refreshTokenHash: string;
     expiresAt: Date;
     createdAt: Date;
     ip?: string;

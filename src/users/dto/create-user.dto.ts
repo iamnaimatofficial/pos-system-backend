@@ -37,9 +37,6 @@ class UserSessionDto {
   @IsString()
   jti: string;
 
-  @IsString()
-  refreshTokenHash: string;
-
   @IsDate()
   @Type(() => Date)
   expiresAt: Date;

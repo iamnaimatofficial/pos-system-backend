@@ -1,33 +1,31 @@
 import { Module } from '@nestjs/common';
+import { JwtModule } from '@nestjs/jwt';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
-import { JwtModule } from '@nestjs/jwt';
-import { readFileSync } from 'fs';
+import { UsersModule } from 'src/users/users.module';
 
 @Module({
   imports: [
     JwtModule.registerAsync({
-      useFactory: async () => {
-        const privateKeyBase64 = process.env.JWT_PRIVATE_KEY_BASE64!;
-        const publicKeyBase64 = process.env.JWT_PUBLIC_KEY_BASE64!;
-        const privateKey = Buffer.from(privateKeyBase64, 'base64').toString(
-          'utf8',
-        );
-        const publicKey = Buffer.from(publicKeyBase64, 'base64').toString(
-          'utf8',
-        );
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: async (configService: ConfigService) => {
+        const jwtConfig = configService.get('jwt');
 
         return {
-          privateKey,
-          publicKey,
+          privateKey: jwtConfig.privateKey,
+          publicKey: jwtConfig.publicKey,
           signOptions: {
-            algorithm: 'RS256',
-            issuer: process.env.JWT_ISSUER,
-            audience: process.env.JWT_AUDIENCE,
+            algorithm: jwtConfig.algorithm,
+            issuer: jwtConfig.issuer,
+            audience: jwtConfig.audience,
           },
         };
       },
     }),
+    UsersModule,
   ],
   providers: [AuthService],
   controllers: [AuthController],

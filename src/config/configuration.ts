@@ -28,12 +28,12 @@ export default () => ({
   // ======================
   jwt: {
     // const alg: 'RS256' | 'HS256' = 'RS256';
-    alg: 'RS256' as const,
+    algorithm: process.env.JWT_ALGORITHM || 'RS256',
 
     issuer: process.env.JWT_ISSUER || 'pos-app',
     audience: process.env.JWT_AUDIENCE || 'pos-app-users',
 
-    accessExp: process.env.JWT_ACCESS_EXPIRATION || '15m',
+    accessExp: process.env.JWT_ACCESS_EXPIRATION || '1h',
     refreshExp: process.env.JWT_REFRESH_EXPIRATION || '30d',
 
     privateKey: decodeKey(process.env.JWT_PRIVATE_KEY_BASE64),

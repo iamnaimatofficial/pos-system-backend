@@ -12,25 +12,31 @@ import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { Response, Request } from 'express';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
+import { LocalAuthGuard } from './guard/local.guard';
+import { RequestWithUser } from './interfaces/request-with-user.interface';
 
 @Controller('auth')
 export class AuthController {
   constructor(private authService: AuthService) {}
 
+  @UseGuards(LocalAuthGuard)
   @Post('login')
-  @HttpCode(200)
+  @HttpCode(200) // Override the response status code
   async login(
     @Body() dto: LoginDto,
+    @Req() req: RequestWithUser,
     @Res({ passthrough: true }) res: Response,
-    @Req() req: Request,
   ) {
-    const user = await this.authService.validateUser(
-      dto.identifier,
-      dto.password,
-    );
-    if (!user) throw new UnauthorizedException('Invalid credentials');
+    // const user = await this.authService.validateUser(
+    //   dto.identifier,
+    //   dto.password,
+    // );
+    // if (!user) throw new UnauthorizedException('Invalid credentials');
+    const user = req.user;
 
-    const session = await this.authService.createSession(user._id.toString(), {
+    const userId = user._id!.toString();
+
+    const session = await this.authService.createSession(userId, {
       ip: req.ip,
       userAgent: req.headers['user-agent'] as string,
     });
@@ -46,7 +52,8 @@ export class AuthController {
 
     return {
       access_token: session.accessToken,
-      user: { id: user._id, email: user.email },
+      refresh_token: session.refreshToken,
+      user,
     };
   }
 
@@ -55,7 +62,8 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const incoming = req.cookies?.refreshToken;
+    const incoming =
+      req.cookies?.refreshToken || req.headers['x-refresh-token'];
     if (!incoming) throw new UnauthorizedException('No refresh token');
 
     const newSession = await this.authService.rotateRefreshToken(

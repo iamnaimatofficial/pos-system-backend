@@ -8,6 +8,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { plainToInstance } from 'class-transformer';
+import * as argon2 from 'argon2';
 
 import { CacheService, CacheKeys } from '../common/cache';
 import { User, UserDocument } from './schemas/user.schema';
@@ -38,9 +39,9 @@ export class UsersService {
     try {
       await this.checkExistingUser(createUserDto.email, createUserDto.phone);
 
-      const hashedPassword = await PasswordService.hashPassword(
-        createUserDto.password,
-      );
+      const hashedPassword = await argon2.hash(createUserDto.password);
+
+      console.log({ hashedPassword });
 
       const newUser = { ...createUserDto, passwordHash: hashedPassword };
 
@@ -246,9 +247,7 @@ export class UsersService {
     userId: string,
     session: {
       jti: string;
-      refreshTokenHash: string;
       expiresAt: Date;
-      createdAt: Date;
       ip?: string;
       userAgent?: string;
     },
@@ -257,15 +256,20 @@ export class UsersService {
       throw new BadRequestException('Invalid user ID');
     }
 
-    const result = await this.userModel.updateOne(
+    // remove expired
+    await this.userModel.updateOne(
       { _id: userId },
       {
-        // 🔥 CLEAN expired sessions first
         $pull: {
           sessions: { expiresAt: { $lt: new Date() } },
         },
+      },
+    );
 
-        // ➕ ADD new session
+    // add new session
+    const result = await this.userModel.updateOne(
+      { _id: userId },
+      {
         $push: {
           sessions: {
             ...session,
@@ -273,8 +277,6 @@ export class UsersService {
             revoked: false,
           },
         },
-
-        // ➕ UPDATE last login time
         $set: { lastLoginAt: new Date() },
       },
     );
@@ -283,7 +285,7 @@ export class UsersService {
       throw new NotFoundException('User not found');
     }
 
-    // 🔥 Security-related → always invalidate user cache
+    // Security-related → always invalidate user cache
     await this.cacheService.del(CacheKeys.user(userId));
   }
 
@@ -344,6 +346,8 @@ export class UsersService {
     if (result.matchedCount === 0) {
       throw new NotFoundException('User not found');
     }
+
+    console.log({ result });
 
     await this.cacheService.del(CacheKeys.user(userId));
   }

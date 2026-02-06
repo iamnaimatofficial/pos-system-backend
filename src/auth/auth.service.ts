@@ -6,15 +6,44 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
 import { v4 as uuidv4 } from 'uuid';
-import { randomToken, sha256 } from '../common/security/crypto';
+// import { randomToken, sha256 } from '../common/security/crypto';
 import { UsersService } from '../users/users.service';
+import { ConfigService } from '@nestjs/config';
+import { StringValue } from 'ms';
 
 @Injectable()
 export class AuthService {
+  private readonly jwtAccessExp: string;
+  private readonly jwtRefreshExp: string;
+  // private readonly jwtAlgorithm: any;
+  // private readonly jwtIssuer: string;
+  // private readonly jwtAudience: string;
+  // private readonly refreshTokenLength: number;
+
   constructor(
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
-  ) {}
+    private readonly configService: ConfigService,
+  ) {
+    // this.jwtAlgorithm = this.configService.get<string>(
+    //   'jwt.algorithm',
+    //   'RS256',
+    // );
+    this.jwtAccessExp = this.configService.get<string>('jwt.accessExp', '1h');
+    this.jwtRefreshExp = this.configService.get<string>(
+      'jwt.refreshExp',
+      '30d',
+    );
+    // this.jwtIssuer = this.configService.get<string>('jwt.issuer', 'pos-app');
+    // this.jwtAudience = this.configService.get<string>(
+    //   'jwt.audience',
+    //   'pos-app-users',
+    // );
+    // this.refreshTokenLength = this.configService.get<number>(
+    //   'jwt.refresh.length',
+    //   64,
+    // );
+  }
 
   // Validate credentials
   async validateUser(identifier: string, plainPassword: string) {
@@ -30,7 +59,7 @@ export class AuthService {
     }
 
     await this.usersService.resetFailedAttempts(userId);
-    const { passwordHash, sessions, ...safeUser } = user.toObject();
+    const { passwordHash, sessions, ...safeUser } = user;
     return safeUser;
   }
 
@@ -40,43 +69,41 @@ export class AuthService {
     options: { ip?: string; userAgent?: string },
   ) {
     const jti = uuidv4();
-    const refreshPlain = randomToken(32); // raw token to deliver to client
-    const refreshHash = sha256(refreshPlain);
+    // const refreshPlain = randomToken(this.refreshTokenLength); // raw token to deliver to client
+    // const refreshHash = sha256(refreshPlain);
 
     const payload = {
       sub: userId,
       jti,
     };
 
+    // same for both token
+    // const jwtOptions = {
+    //   algorithm: this.jwtAlgorithm,
+    //   issuer: this.jwtIssuer,
+    //   audience: this.jwtAudience,
+    // };
+
     const accessToken = await this.jwtService.signAsync(payload, {
-      algorithm: 'RS256',
-      expiresIn: process.env.JWT_ACCESS_EXPIRATION || '15m',
-      issuer: process.env.JWT_ISSUER,
-      audience: process.env.JWT_AUDIENCE,
-      jwtid: jti,
+      expiresIn: this.jwtAccessExp as StringValue,
     });
 
     const refreshToken = await this.jwtService.signAsync(
       { ...payload, type: 'refresh' },
       {
-        algorithm: 'RS256',
-        expiresIn: process.env.JWT_REFRESH_EXPIRATION || '30d',
-        issuer: process.env.JWT_ISSUER,
-        audience: process.env.JWT_AUDIENCE,
-        jwtid: jti,
+        expiresIn: this.jwtRefreshExp as StringValue,
       },
     );
 
     // Persist session with hashed refresh token
     const expiresAt = new Date(
-      Date.now() +
-        this.parseExpiry(process.env.JWT_REFRESH_EXPIRATION || '30d'),
+      Date.now() + this.parseExpiry(this.jwtRefreshExp),
     );
+
+    // Store session in DB
     await this.usersService.addSession(userId, {
       jti,
-      refreshTokenHash: refreshHash,
       expiresAt,
-      createdAt: new Date(),
       ip: options.ip,
       userAgent: options.userAgent,
     });
@@ -105,11 +132,12 @@ export class AuthService {
     // First, verify token signature and extract jti & sub
     let decoded: any;
     try {
-      decoded = await this.jwtService.verifyAsync(incomingRawRefreshToken, {
-        audience: process.env.JWT_AUDIENCE,
-        issuer: process.env.JWT_ISSUER,
-        algorithms: ['RS256'],
-      });
+      decoded = await this.jwtService.verifyAsync(incomingRawRefreshToken);
+      // decoded = await this.jwtService.verifyAsync(incomingRawRefreshToken, {
+      //   audience: this.jwtAudience,
+      //   issuer: this.jwtIssuer,
+      //   algorithms: [this.jwtAlgorithm],
+      // });
     } catch (e) {
       throw new UnauthorizedException('Invalid refresh token');
     }
@@ -122,6 +150,7 @@ export class AuthService {
     const session = (user.sessions as unknown as any[])?.find(
       (s) => s.jti === jti,
     );
+
     if (!session) {
       // token reuse detected (someone used a token that was never issued or already rotated)
       await this.usersService.revokeAllSessions(userId);
@@ -135,12 +164,13 @@ export class AuthService {
     }
 
     // Compare hash of incoming raw token
-    const incomingHash = sha256(incomingRawRefreshToken);
-    if (incomingHash !== session.refreshTokenHash) {
-      // reuse or tampered token
-      await this.usersService.revokeAllSessions(userId);
-      throw new ForbiddenException('Refresh token reuse or tampering detected');
-    }
+    // const incomingHash = sha256(incomingRawRefreshToken);
+
+    // if (incomingHash !== session.refreshTokenHash) {
+    //   // reuse or tampered token
+    //   await this.usersService.revokeAllSessions(userId);
+    //   throw new ForbiddenException('Refresh token reuse or tampering detected');
+    // }
 
     // OK: rotate: remove or mark old session as revoked, create new session
     await this.usersService.revokeSession(userId, jti);
