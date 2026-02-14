@@ -44,35 +44,4 @@ export default () => ({
       length: Number(process.env.REFRESH_TOKEN_LENGTH) || 64,
     },
   },
-
-  // ======================
-  // Security
-  // ======================
-  security: {
-    saltRounds: Number(process.env.SALT_ROUNDS) || 3,
-  },
-  // Email
-  // email: {
-  //   host: process.env.EMAIL_HOST || 'smtp.gmail.com',
-  //   port: parseInt(process.env.EMAIL_PORT || '587', 10),
-  //   secure: process.env.EMAIL_SECURE === 'true',
-  //   auth: {
-  //     user: process.env.EMAIL_USER,
-  //     pass: process.env.EMAIL_PASS,
-  //   },
-  //   from: process.env.EMAIL_FROM || 'noreply@example.com',
-  // },
-
-  // Rate limiting
-  throttle: {
-    ttl: parseInt(process.env.THROTTLE_TTL || '60', 10),
-    limit: parseInt(process.env.THROTTLE_LIMIT || '10', 10),
-  },
-
-  // Logging
-  logging: {
-    level: process.env.LOG_LEVEL || 'info',
-    maxFiles: process.env.LOG_MAX_FILES || '14d',
-    maxSize: process.env.LOG_MAX_SIZE || '20m',
-  },
 });

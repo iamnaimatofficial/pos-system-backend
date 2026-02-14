@@ -15,16 +15,6 @@ export class User {
   @Prop({
     required: true,
     unique: true,
-    trim: true,
-    index: true,
-    minlength: 3,
-    maxlength: 50,
-  })
-  username: string;
-
-  @Prop({
-    required: true,
-    unique: true,
     lowercase: true,
     trim: true,
     match: /^\S+@\S+\.\S+$/,
@@ -54,67 +44,10 @@ export class User {
   phone?: string;
 
   @Prop({
-    unique: true,
-    sparse: true,
-    index: true,
-  })
-  employeeId?: string;
-
-  @Prop({
-    type: String,
-    enum: ['admin', 'manager', 'cashier', 'supervisor', 'owner'],
-    default: 'cashier',
-    index: true,
-  })
-  role: 'admin' | 'manager' | 'cashier' | 'supervisor' | 'owner';
-
-  @Prop({
-    type: [String],
-    default: [],
-  })
-  permissions: string[];
-
-  @Prop({
-    type: Types.ObjectId,
-    ref: 'Branch',
-    index: true,
-  })
-  branchId?: Types.ObjectId;
-
-  @Prop({
     default: true,
     index: true,
   })
   isActive: boolean;
-
-  @Prop()
-  lastLoginAt?: Date;
-
-  @Prop({ default: 0, select: false })
-  failedLoginAttempts: number;
-
-  // Optional: an array of session objects
-  @Prop({ type: Array, default: [] })
-  sessions: Array<{
-    jti: string;
-    expiresAt: Date;
-    createdAt: Date;
-    ip?: string;
-    userAgent?: string;
-    revoked?: boolean;
-  }>;
-
-  @Prop({
-    type: {
-      language: { type: String, default: 'en' },
-      theme: { type: String, enum: ['light', 'dark'], default: 'light' },
-    },
-    _id: false,
-  })
-  settings: {
-    language: string;
-    theme: 'light' | 'dark';
-  };
 
   @Prop({
     type: Map,

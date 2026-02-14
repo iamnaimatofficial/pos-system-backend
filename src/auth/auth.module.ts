@@ -22,6 +22,11 @@ import { UsersModule } from 'src/users/users.module';
             issuer: jwtConfig.issuer,
             audience: jwtConfig.audience,
           },
+          verifyOptions: {
+            algorithms: [jwtConfig.algorithm],
+            issuer: jwtConfig.issuer,
+            audience: jwtConfig.audience,
+          },
         };
       },
     }),

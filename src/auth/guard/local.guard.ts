@@ -36,13 +36,10 @@ export class LocalAuthGuard implements CanActivate {
     // 3. Verify Password
     const isMatch = await argon2.verify(user.passwordHash, password);
     if (!isMatch) {
-      await this.usersService.incrementFailedAttempts(String(user._id));
       throw new UnauthorizedException('Invalid credentials');
     }
-    // 4. Cleanup & Attach
-    await this.usersService.resetFailedAttempts(String(user._id));
 
-    const { passwordHash, sessions, ...safeUser } = user;
+    const { passwordHash, ...safeUser } = user;
     req.user = safeUser; // Now the Controller can access 'req.user'
 
     return true;

@@ -10,13 +10,11 @@ import { Model, Types } from 'mongoose';
 import { plainToInstance } from 'class-transformer';
 import * as argon2 from 'argon2';
 
-import { CacheService, CacheKeys } from '../common/cache';
 import { User, UserDocument } from './schemas/user.schema';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { QueryUserDto } from './dto/query-user.dto';
 import { UserResponseDto } from './dto/user-response.dto';
-import { PasswordService } from 'src/common/security/password.security';
 
 @Injectable()
 export class UsersService {
@@ -25,9 +23,6 @@ export class UsersService {
   constructor(
     @InjectModel(User.name)
     private readonly userModel: Model<UserDocument>,
-
-    // ✅ Global cache service (shared across app)
-    private readonly cacheService: CacheService,
   ) {}
 
   /**
@@ -47,9 +42,6 @@ export class UsersService {
 
       const user = await this.userModel.create(newUser);
 
-      // ❌ Any list cache is now stale
-      await this.cacheService.delByPattern('users:list:*');
-
       return this.mapToResponseDto(user.toObject());
     } catch (error) {
       this.logger.error(error.message, error.stack);
@@ -68,12 +60,6 @@ export class UsersService {
    * ============================
    */
   async findAll(query: QueryUserDto) {
-    const cacheKey = CacheKeys.usersList(query);
-
-    // ✅ 1. Try cache first
-    const cached = await this.cacheService.get(cacheKey);
-    if (cached) return cached;
-
     const {
       page = 1,
       limit = 10,
@@ -107,9 +93,6 @@ export class UsersService {
       data: users.map((u) => this.mapToResponseDto(u)),
     };
 
-    // ✅ 2. Save to cache (5 minutes)
-    await this.cacheService.set(cacheKey, response, 300);
-
     return response;
   }
 
@@ -123,20 +106,12 @@ export class UsersService {
       throw new BadRequestException('Invalid user ID');
     }
 
-    const cacheKey = CacheKeys.user(id);
-
-    // ✅ Cache-first
-    const cached = await this.cacheService.get<UserResponseDto>(cacheKey);
-    if (cached) return cached;
-
     const user = await this.userModel.findById(id).lean();
     if (!user) {
       throw new NotFoundException('User not found');
     }
 
     const response = this.mapToResponseDto(user);
-
-    await this.cacheService.set(cacheKey, response, 300);
 
     return response;
   }
@@ -172,11 +147,6 @@ export class UsersService {
     if (!user) {
       throw new NotFoundException('User not found');
     }
-
-    // ❌ Invalidate stale cache
-    await this.cacheService.del(CacheKeys.user(id));
-    await this.cacheService.delByPattern('users:list:*');
-
     return this.mapToResponseDto(user);
   }
 
@@ -194,9 +164,6 @@ export class UsersService {
     if (!user) {
       throw new NotFoundException('User not found');
     }
-
-    await this.cacheService.del(CacheKeys.user(id));
-    await this.cacheService.delByPattern('users:list:*');
 
     return this.mapToResponseDto(user);
   }
@@ -241,128 +208,6 @@ export class UsersService {
     const query = isEmail ? { email: value.toLowerCase() } : { phone: value };
 
     return this.userModel.findOne(query).select('+passwordHash').lean().exec();
-  }
-
-  async addSession(
-    userId: string,
-    session: {
-      jti: string;
-      expiresAt: Date;
-      ip?: string;
-      userAgent?: string;
-    },
-  ) {
-    if (!Types.ObjectId.isValid(userId)) {
-      throw new BadRequestException('Invalid user ID');
-    }
-
-    // remove expired
-    await this.userModel.updateOne(
-      { _id: userId },
-      {
-        $pull: {
-          sessions: { expiresAt: { $lt: new Date() } },
-        },
-      },
-    );
-
-    // add new session
-    const result = await this.userModel.updateOne(
-      { _id: userId },
-      {
-        $push: {
-          sessions: {
-            ...session,
-            createdAt: new Date(),
-            revoked: false,
-          },
-        },
-        $set: { lastLoginAt: new Date() },
-      },
-    );
-
-    if (result.matchedCount === 0) {
-      throw new NotFoundException('User not found');
-    }
-
-    // Security-related → always invalidate user cache
-    await this.cacheService.del(CacheKeys.user(userId));
-  }
-
-  async revokeSession(userId: string, jti: string) {
-    if (!Types.ObjectId.isValid(userId)) {
-      throw new BadRequestException('Invalid user ID');
-    }
-
-    const result = await this.userModel.updateOne(
-      { _id: userId, 'sessions.jti': jti },
-      {
-        $set: {
-          'sessions.$.revoked': true,
-        },
-      },
-    );
-
-    if (result.matchedCount === 0) {
-      throw new NotFoundException('Session not found');
-    }
-
-    await this.cacheService.del(CacheKeys.user(userId));
-  }
-
-  async revokeAllSessions(userId: string) {
-    if (!Types.ObjectId.isValid(userId)) {
-      throw new BadRequestException('Invalid user ID');
-    }
-
-    const result = await this.userModel.updateOne(
-      { _id: userId },
-      {
-        $set: {
-          'sessions.$[].revoked': true,
-        },
-      },
-    );
-
-    if (result.matchedCount === 0) {
-      throw new NotFoundException('User not found');
-    }
-
-    await this.cacheService.del(CacheKeys.user(userId));
-  }
-
-  async incrementFailedAttempts(userId: string) {
-    if (!Types.ObjectId.isValid(userId)) {
-      throw new BadRequestException('Invalid user ID');
-    }
-
-    const result = await this.userModel.updateOne(
-      { _id: userId },
-      {
-        $inc: { failedLoginAttempts: 1 },
-      },
-    );
-
-    if (result.matchedCount === 0) {
-      throw new NotFoundException('User not found');
-    }
-
-    console.log({ result });
-
-    await this.cacheService.del(CacheKeys.user(userId));
-  }
-
-  async resetFailedAttempts(userId: string) {
-    if (!Types.ObjectId.isValid(userId)) return;
-
-    await this.userModel.updateOne(
-      { _id: userId },
-      {
-        $set: { failedLoginAttempts: 0 },
-      },
-    );
-
-    await this.cacheService.del(CacheKeys.user(userId));
   }
 
   private async checkExistingUser(

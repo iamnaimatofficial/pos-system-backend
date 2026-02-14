@@ -5,12 +5,27 @@ import crypto from 'node:crypto';
 const KEYS_DIR = path.resolve('src/auth/secret/keys');
 const ENV_PATH = path.resolve('.env.development');
 
+const modulusLength = (process.env.NODE_ENV = 'production' ? 4096 : 2048);
+
+// Best Practice Summary:
+// Generate once per environment
+
+// Treat as long-term secrets
+
+// Store in environment variables (not code)
+
+// Use 4096-bit RSA for production
+
+// Only rotate when necessary
+
+// Keep backups of private keys (securely encrypted)
+
 // 1️⃣ ensure directory exists
 fs.mkdirSync(KEYS_DIR, { recursive: true });
 
 // 2️⃣ generate keys
 const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', {
-  modulusLength: 2048,
+  modulusLength,
   publicKeyEncoding: { type: 'spki', format: 'pem' },
   privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
 });
